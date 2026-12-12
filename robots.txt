@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /clean-contacts/
+Sitemap: https://josefchen.github.io/clean-contacts/sitemap.xml
