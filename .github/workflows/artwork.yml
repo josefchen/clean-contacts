@@ -1,0 +1,65 @@
+name: Verify and export Clean Contacts artwork
+on:
+  push:
+    branches: [artwork/1.0.1]
+    paths:
+      - 'press/**'
+      - '.github/workflows/artwork.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  artwork:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select the installed Xcode 26 toolchain
+        run: |
+          set -eu
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          from pathlib import Path
+          import re
+          picks = [(tuple(int(x) for x in match[1].split(".")), p)
+                   for p in Path("/Applications").glob("Xcode_26*.app")
+                   if (match := re.fullmatch(r"Xcode_(26(?:\.\d+)*)\.app", p.name))]
+          print("DEVELOPER_DIR=" + str((max(picks)[1] if picks else Path("/Applications/Xcode.app")) / "Contents/Developer"))
+          PY
+      - name: Verify brand sources and render web and iOS icon sizes
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" = "26"
+          (cd press && shasum -a 256 -c sources.sha256)
+          mkdir -p dist/assets dist/press
+          for variant in AppIcon AppIconDark; do
+            source="press/ContactCards.xcassets/AppIcon.appiconset/$variant.png"
+            cp "$source" "dist/press/$variant.png"
+            for size in 512 192 180; do
+              sips --resampleHeightWidth "$size" "$size" "$source" --out "dist/press/$variant-$size.png" >/dev/null
+            done
+          done
+          xcrun actool press/ContactCards.xcassets --compile dist/assets --output-format human-readable-text --notices --warnings --output-partial-info-plist dist/assets.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 26.0 --platform iphoneos
+          assetutil --info dist/assets/Assets.car > dist/icons.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=json.loads(Path("dist/icons.json").read_text())
+          assert rows[0]["Platform"]=="ios"
+          for device in ("phone","pad"):
+              icons=[r for r in rows if r.get("Idiom")==device and r.get("AssetType")=="Icon Image" and r.get("Name")=="AppIcon" and r.get("PixelWidth")==1024 and r.get("PixelHeight")==1024]
+              assert len({i["SHA1Digest"] for i in icons})>=2, device
+              print(device, len(icons),"high resolution icons")
+          PY
+          (cd dist && shasum -a 256 assets.plist assets/* press/*.png > checksums.txt)
+      - name: Export the verified artwork
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Clean-Contacts-Artwork
+          retention-days: 7
+          path: dist/
+          if-no-files-found: error
