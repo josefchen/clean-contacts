@@ -12,6 +12,10 @@ permissions:
 jobs:
   press:
     if: github.repository == 'josefchen/clean-contacts' && github.ref == 'refs/heads/artwork/1.0.1'
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iphone, ipad]
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -26,11 +30,11 @@ jobs:
           mkdir Studio
           cd Studio
           curl --proto '=https' -fs --max-time 65 "$SAMPLE_ARTIFACT" -o input.zip
-          echo "16bd914e5fcad41db236be1631a0c54d715f7be126507463f136e8e4958609c0  input.zip" | shasum -a 256 -c -
+          echo "b3ede8b77960352487c6a6c4eef695ddc07228346fa56a7e1a0acac5bff0c9d3  input.zip" | shasum -a 256 -c -
           ditto -x -k input.zip .
-          codesign --verify --deep --strict Foldbook.app
-          test "$(plutil -extract CFBundleIdentifier raw Foldbook.app/Info.plist)" = cn.josef.foldbook
-          test "$(plutil -extract CFBundleShortVersionString raw Foldbook.app/Info.plist)" = 1.0.1
+          test -s CompiledApp.o
+          file CompiledApp.o | grep -q arm64
+          test -f ContactGallery.xcodeproj/project.pbxproj
           mkdir "$RUNNER_TEMP/Pictures"
       - name: Select the Xcode 26 simulator toolchain
         run: |
@@ -97,7 +101,7 @@ jobs:
             xcrun simctl boot "$udid"
             xcrun simctl bootstatus "$udid" -b > "$family-boot.log"
             xcrun simctl status_bar "$udid" override --time "9:41" --batteryState discharging --batteryLevel 100
-            xcrun simctl install "$udid" "$PWD/Foldbook.app"
+            echo "Booted $family on $runtime"
             test_exit=0
             xcodebuild -project ContactGallery.xcodeproj -scheme Gallery -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
               -derivedDataPath "$PWD/Derived" -parallel-testing-enabled NO -jobs 3 -resultBundlePath "$PWD/$family.xcresult" \
@@ -105,25 +109,27 @@ jobs:
               -only-testing:FoldbookUITests/ListingCaptures/testRetailGallery \
               -only-testing:FoldbookUITests/FoldbookUITests/testCleanUpDeletesTheChosenKindAndRestoresIt \
               test > "$family-run.log" 2>&1 || test_exit=$?
-            grep -E 'Test Case .* (passed|failed)|error:|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests' "$family-run.log" | tail -16 | cut -c1-310 || true
+            grep -E 'Test Case .* (passed|failed)|error:|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests' "$family-run.log" | tail -25 | cut -c1-850 || true
             xcrun xcresulttool export attachments --path "$family.xcresult" --output-path "$family"
+            if [[ "$test_exit" != 0 ]]; then
+              python3 - "$family" <<'PY'
+          from pathlib import Path
+          import re,sys
+          for t in Path(sys.argv[1]).glob("*.txt"):
+              summary = t.read_text(errors='replace')
+              if 'Failed to launch' in summary:
+                  print(re.sub(r'https?://[^ ]+', 'URL', summary[:1600]))
+          PY
+            fi
             python3 export.py "$family"
             exit "$test_exit"
           )
-          failed=0
-          for family in iphone ipad; do
-            set +e
-            render "$family"
-            result=$?
-            set -e
-            if [[ "$result" != "0" ]]; then failed=1; fi
-          done
-          exit "$failed"
+          render "${{ matrix.family }}"
       - name: Save only the public-facing fictional sample pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Clean-Contacts-Screens
+          name: Clean-Contacts-Screens-${{ matrix.family }}
           path: ${{ runner.temp }}/Pictures
           if-no-files-found: warn
           retention-days: 2
