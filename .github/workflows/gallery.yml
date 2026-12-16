@@ -1,7 +1,7 @@
 name: Generate Clean Contacts press screenshots
 on:
   push:
-    branches: [artwork/1.0.1]
+    branches: [artwork/1.0.2]
     paths:
       - '.github/workflows/gallery.yml'
       - 'gallery/**'
@@ -11,17 +11,17 @@ permissions:
   contents: read
 jobs:
   press:
-    if: github.repository == 'josefchen/clean-contacts' && github.ref == 'refs/heads/artwork/1.0.1'
+    if: github.repository == 'josefchen/clean-contacts' && github.ref == 'refs/heads/artwork/1.0.2'
     strategy:
       fail-fast: false
       matrix:
         family: [iphone, ipad]
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 27
     steps:
       - name: Fetch the temporary sample build for product photography
         env:
-          SAMPLE_ARTIFACT: ${{ secrets.CLEAN_CONTACTS_SAMPLE_101 }}
+          SAMPLE_ARTIFACT: ${{ secrets.CLEAN_CONTACTS_SAMPLE_102 }}
         run: |
           set -eu
           test -n "$SAMPLE_ARTIFACT"
@@ -30,7 +30,7 @@ jobs:
           mkdir Studio
           cd Studio
           curl --proto '=https' -fs --max-time 65 "$SAMPLE_ARTIFACT" -o input.zip
-          echo "b3ede8b77960352487c6a6c4eef695ddc07228346fa56a7e1a0acac5bff0c9d3  input.zip" | shasum -a 256 -c -
+          echo "2199ecb29cd239156dcfce09abde6b477b344ce794697a83423bae950c1eedae  input.zip" | shasum -a 256 -c -
           ditto -x -k input.zip .
           test -s CompiledApp.o
           file CompiledApp.o | grep -q arm64
@@ -62,11 +62,15 @@ jobs:
           import hashlib,json,shutil,sys,struct,os
           from pathlib import Path
           family=sys.argv[1]
-          directory=Path(family)
-          dest=Path(os.environ['RUNNER_TEMP'])/'Pictures'/family
-          dest.mkdir(exist_ok=True)
+          directory=Path(family+'-'+sys.argv[2])
+          locale=sys.argv[2]
+          prefix='es-MX-' if locale=='es-MX' else ''
+          dest=Path(os.environ['RUNNER_TEMP'])/'Pictures'/locale/family
+          dest.mkdir(parents=True,exist_ok=True)
           expect={'iphone':(1320,2868),'ipad':(2064,2752)}[family]
           names=['listing-dashboard','listing-compare','listing-clean-done','listing-directory','listing-cleanup','listing-history','cleanup-chosen-phone']
+          if locale=='en-US': names.append('address-book-review-link')
+          names=[prefix+n for n in names]
           hashes={}
           for t in json.loads((directory/'manifest.json').read_text()):
               for a in t['attachments']:
@@ -79,9 +83,11 @@ jobs:
                   dims=struct.unpack('>II',raw[16:24])
                   print(family,n,dims)
                   if dims!=expect:continue
+                  n=n[len(prefix):]
                   hashes[n+'.png']=hashlib.sha256(raw).hexdigest()
                   shutil.copyfile(f,dest/(n+'.png'))
           (dest/'checksums.json').write_text(json.dumps(hashes,indent=2))
+          (dest/'locale.json').write_text(json.dumps(dict(locale=locale,family=family,version='1.0.2')))
           assert len(hashes)==len(names)
           PY
           render() (
@@ -103,25 +109,26 @@ jobs:
             xcrun simctl status_bar "$udid" override --time "9:41" --batteryState discharging --batteryLevel 100
             echo "Booted $family on $runtime"
             test_exit=0
-            xcodebuild -project ContactGallery.xcodeproj -scheme Gallery -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
-              -derivedDataPath "$PWD/Derived" -parallel-testing-enabled NO -jobs 3 -resultBundlePath "$PWD/$family.xcresult" \
-              -testLanguage en -testRegion US \
-              -only-testing:FoldbookUITests/ListingCaptures/testRetailGallery \
-              -only-testing:FoldbookUITests/FoldbookUITests/testCleanUpDeletesTheChosenKindAndRestoresIt \
-              test > "$family-run.log" 2>&1 || test_exit=$?
-            grep -E 'Test Case .* (passed|failed)|error:|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests' "$family-run.log" | tail -25 | cut -c1-850 || true
-            xcrun xcresulttool export attachments --path "$family.xcresult" --output-path "$family"
-            if [[ "$test_exit" != 0 ]]; then
-              python3 - "$family" <<'PY'
-          from pathlib import Path
-          import re,sys
-          for t in Path(sys.argv[1]).glob("*.txt"):
-              summary = t.read_text(errors='replace')
-              if 'Failed to launch' in summary:
-                  print(re.sub(r'https?://[^ ]+', 'URL', summary[:1600]))
-          PY
-            fi
-            python3 export.py "$family"
+            for locale in en-US es-MX; do
+              language=en
+              region=US
+              selectors=(-only-testing:FoldbookUITests/ListingCaptures/testRetailGallery -only-testing:FoldbookUITests/FoldbookUITests/testCleanUpDeletesTheChosenKindAndRestoresIt -only-testing:FoldbookUITests/FoldbookUITests/testAddressBookOffersAnAppStoreReviewLink)
+              if [[ "$locale" = es-MX ]]; then
+                language=es
+                region=MX
+                selectors=(-only-testing:FoldbookUITests/ListingCaptures/testMexicanSpanishGallery)
+              fi
+              key="$family-$locale"
+              xcodebuild -project ContactGallery.xcodeproj -scheme Gallery -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
+                -derivedDataPath "$PWD/Derived" -parallel-testing-enabled NO -jobs 3 -resultBundlePath "$PWD/$key.xcresult" \
+                -testLanguage "$language" -testRegion "$region" "${selectors[@]}" test > "$key.log" 2>&1 || test_exit=$?
+              grep -E 'Test Case .* (passed|failed)|error:|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests' "$key.log" | tail -22 | cut -c1-460 || true
+              if xcrun xcresulttool export attachments --path "$key.xcresult" --output-path "$key" > /dev/null; then
+                python3 export.py "$family" "$locale" || test_exit=1
+              else
+                test_exit=1
+              fi
+            done
             exit "$test_exit"
           )
           render "${{ matrix.family }}"
