@@ -33,7 +33,7 @@ jobs:
           response=$(curl --globoff --proto '=https' -s -w '%{http_code}' --max-time 80 "$SAMPLE_ARTIFACT" -o input.zip)
           echo "Sample download status $response"
           test "$response" = 200
-          echo "2199ecb29cd239156dcfce09abde6b477b344ce794697a83423bae950c1eedae  input.zip" | shasum -a 256 -c -
+          echo "99f3cae174497f1b4b25d325fe1d3645fde564b74b6ea5917ffb19215c43cb5e  input.zip" | shasum -a 256 -c -
           ditto -x -k input.zip .
           test -s CompiledApp.o
           file CompiledApp.o | grep -q arm64
