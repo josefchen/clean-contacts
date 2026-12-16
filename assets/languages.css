@@ -1,0 +1,38 @@
+/* Only the two translated page pairs load these adjustments. */
+.language { font-size: var(--step-small); font-weight: 520; padding-block: 10px; text-underline-offset: 0.26em; }
+.language:hover { color: var(--blue); }
+.bar--home .bar__links { margin-inline-start: auto; }
+.bar--home > .language { margin-inline-start: 0.5em; }
+html:lang(es) .reference-foot__screens img { object-position: center 18%; }
+html:lang(es) .price a { margin-top: auto; }
+html:lang(es) .hero h1 { font-size: min(6.65vw, 6.25rem); }
+html:lang(es) .hero__lead { max-width: 38ch; }
+html:lang(es) .reference-foot__links a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 970px) {
+  .reference-bar nav { display: none; }
+  .reference-bar > .language { margin-inline-start: auto; }
+}
+@media (max-width: 740px) {
+  html:lang(es) .hero h1 { font-size: min(12.6vw, 4.8rem); }
+  html:lang(es) .bar--home .bar__links a:first-child { display: none; }
+  html:lang(es) .tab { padding-inline: clamp(7px, 2.6vw, 16px); }
+  .bar--home .bar__links { gap: 12px; }
+  .bar--home > .language { margin-inline-start: 0; }
+  html:lang(es) .bar--home > .language { margin-inline-start: 6px; }
+}
+@media (max-width: 535px) {
+  .reference-bar .wordmark span { display: none; }
+}
+@media (max-width: 430px) {
+  html:lang(en) .bar--home .wordmark { font-size: 1rem; }
+  .bar--home .bar__links { gap: 8px; }
+  .bar--home { gap: 8px; }
+}
+@media (max-width: 383px) {
+  .bar--home .bar__links a:first-child { display: none; }
+  .reference-bar .button--small { font-size: 0.9rem; padding-inline: 9px; }
+}
+@media (max-width: 365px) {
+  .reference-bar { padding-inline: 16px; gap: 8px; }
+  .bar--home .wordmark { font-size: 1rem; }
+}
