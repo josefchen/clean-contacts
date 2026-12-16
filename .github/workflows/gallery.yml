@@ -12,6 +12,7 @@ permissions:
 jobs:
   press:
     if: github.repository == 'josefchen/clean-contacts' && github.ref == 'refs/heads/artwork/1.0.2'
+    environment: press-images-102-20261216
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +30,9 @@ jobs:
           cd "$RUNNER_TEMP"
           mkdir Studio
           cd Studio
-          curl --proto '=https' -fs --max-time 65 "$SAMPLE_ARTIFACT" -o input.zip
+          response=$(curl --globoff --proto '=https' -s -w '%{http_code}' --max-time 80 "$SAMPLE_ARTIFACT" -o input.zip)
+          echo "Sample download status $response"
+          test "$response" = 200
           echo "2199ecb29cd239156dcfce09abde6b477b344ce794697a83423bae950c1eedae  input.zip" | shasum -a 256 -c -
           ditto -x -k input.zip .
           test -s CompiledApp.o
